@@ -1,0 +1,8 @@
+#!/bin/zsh
+# clip FILE  - copy FILE to the real macOS clipboard, keep a dated copy in ~/Downloads/clipboard/, verify.
+# clip -l    - re-copy the most recent clip (use when something else overwrote the clipboard).
+set -e
+D=~/Downloads/clipboard; mkdir -p $D
+if [[ "$1" == "-l" ]]; then f=$(ls -t $D/*.txt | head -1); else f=$D/$(date +%Y%m%d-%H%M%S)-$(basename "$1"); cp "$1" "$f"; fi
+pbcopy < "$f"
+if [[ "$(pbpaste)" == "$(cat "$f")" ]]; then echo "COPIED: $f"; pbpaste | head -2; else echo "CLIPBOARD MISMATCH" >&2; exit 1; fi

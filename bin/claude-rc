@@ -1,0 +1,24 @@
+#!/bin/zsh
+# claude-rc - manage the always-on Claude Remote Control service (com.imran.claude-rc).
+# Usage: claude-rc [status|restart|stop|start|logs]
+LABEL="com.imran.claude-rc"
+PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+DIR="$HOME/workspace/tools/claude-rc"
+TARGET="gui/$(id -u)/$LABEL"
+
+case "${1:-status}" in
+  status)
+    if launchctl print "$TARGET" >/dev/null 2>&1; then
+      PID=$(pgrep -f "claude remote-control" | head -1)
+      [ -z "$PID" ] && PID=$(pgrep -f "versions/.* remote-control" | head -1)
+      if [ -n "$PID" ]; then echo "ON  - remote-control running (pid $PID)"; else echo "STARTING/RESTARTING - service loaded, remote-control not up yet"; fi
+    else
+      echo "OFF - service not loaded (run: claude-rc start)"
+    fi
+    tail -3 "$DIR/claude-rc.log" 2>/dev/null ;;
+  restart) launchctl kickstart -k "$TARGET" && echo "restarted" ;;
+  stop)    launchctl bootout "$TARGET" 2>/dev/null; echo "stopped (comes back at next login; 'claude-rc start' to resume now)" ;;
+  start)   launchctl bootstrap "gui/$(id -u)" "$PLIST" 2>/dev/null || launchctl kickstart "$TARGET"; echo "started" ;;
+  logs)    tail -20 "$DIR/claude-rc.log"; echo "--- stderr"; tail -20 "$DIR/claude-rc.err.log" 2>/dev/null ;;
+  *) echo "usage: claude-rc [status|restart|stop|start|logs]"; exit 1 ;;
+esac

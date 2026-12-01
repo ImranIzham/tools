@@ -36,9 +36,30 @@ while true; do
   DOW=$(TZ=America/New_York date +%u)               # 1=Mon ... 7=Sun
   HM=$((10#$(TZ=America/New_York date +%H%M)))      # e.g. 1130, base-10 forced
 
-  if [ "$DOW" -le 5 ] && [ "$HM" -ge 900 ] && [ "$HM" -lt 1700 ]; then
+  ON_AC=0; pmset -g batt | grep -q "AC Power" && ON_AC=1   # battery = never keep awake (2026-11-12 drain fix)
+
+  # Battery sleep enforcer (2026-11-12): apps like Zen hold the speaker open silently,
+  # which blocks idle sleep. On battery, after 15 min with no input and nothing holding
+  # the display on (video/calls do), force sleep. On charge: untouched.
+  if [ "$ON_AC" -eq 0 ]; then
+    IDLE=$(( $(ioreg -c IOHIDSystem | awk '/HIDIdleTime/ {print $NF; exit}') / 1000000000 ))
+    DISP_HELD=$(pmset -g assertions | awk '/^ *PreventUserIdleDisplaySleep/ {print $2; exit}')
+    if [ "$IDLE" -ge 900 ] && [ "${DISP_HELD:-0}" -eq 0 ]; then
+      log "BATTERY + idle ${IDLE}s, display not held -> sleeping now"
+      pmset sleepnow >/dev/null 2>&1
+      sleep 60
+      continue
+    fi
+  fi
+
+  if [ "$ON_AC" -eq 1 ] && [ "$DOW" -le 5 ] && [ "$HM" -ge 900 ] && [ "$HM" -lt 1700 ]; then
     start_caff
     DX=$(( (RANDOM % 3) + 1 ))                       # 1-3 px nudge
+    # Skip the nudge if the cursor sits in a screen corner: bottom-left is a Lock Screen
+    # hot corner, and nudging out-and-back re-enters it (locked the Mac 2026-11-12 20:32).
+    if [ "$(osascript -l JavaScript "$HOME/workspace/tools/stay-active-corner-check.js" 2>/dev/null | cut -d' ' -f1)" = "1" ]; then
+      sleep $(( (RANDOM % 46) + 45 )); continue
+    fi
     ERR=$("$CLICLICK" "m:+${DX},+0" "m:-${DX},+0" 2>&1 >/dev/null)
     if echo "$ERR" | grep -qi "accessibilit"; then
       if [ "$WARNED" -eq 0 ]; then
